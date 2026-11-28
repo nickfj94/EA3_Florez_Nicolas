@@ -1,0 +1,74 @@
+[
+ {
+  "_id": "2025-01",
+  "contratos": 143029,
+  "valor_total": 16809717320993,
+  "porcentaje_directa": 83.3
+ },
+ {
+  "_id": "2025-02",
+  "contratos": 157533,
+  "valor_total": 19224934943452,
+  "porcentaje_directa": 88.6
+ },
+ {
+  "_id": "2025-03",
+  "contratos": 93243,
+  "valor_total": 11338650941246,
+  "porcentaje_directa": 82.8
+ },
+ {
+  "_id": "2025-04",
+  "contratos": 65284,
+  "valor_total": 9775048206550,
+  "porcentaje_directa": 72.6
+ },
+ {
+  "_id": "2025-05",
+  "contratos": 61101,
+  "valor_total": 13504448666879,
+  "porcentaje_directa": 68.4
+ },
+ {
+  "_id": "2025-06",
+  "contratos": 49992,
+  "valor_total": 10107829430840,
+  "porcentaje_directa": 68.2
+ },
+ {
+  "_id": "2025-07",
+  "contratos": 76207,
+  "valor_total": 14594108588841,
+  "porcentaje_directa": 73.4
+ },
+ {
+  "_id": "2025-08",
+  "contratos": 67125,
+  "valor_total": 10788654813992,
+  "porcentaje_directa": 73.8
+ },
+ {
+  "_id": "2025-09",
+  "contratos": 81945,
+  "valor_total": 13826126757464,
+  "porcentaje_directa": 76.7
+ },
+ {
+  "_id": "2025-10",
+  "contratos": 81524,
+  "valor_total": 957822267733596,
+  "porcentaje_directa": 67.5
+ },
+ {
+  "_id": "2025-11",
+  "contratos": 72796,
+  "valor_total": 18587955176765,
+  "porcentaje_directa": 70.9
+ },
+ {
+  "_id": "2025-12",
+  "contratos": 47706,
+  "valor_total": 26932231654024,
+  "porcentaje_directa": 50.7
+ }
+]

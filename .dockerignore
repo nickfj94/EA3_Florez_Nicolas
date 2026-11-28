@@ -1,0 +1,8 @@
+# Lo que NO se copia a la imagen
+.env
+.git
+.devcontainer
+__pycache__
+*.pyc
+tests
+datos_ejemplo

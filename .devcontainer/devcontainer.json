@@ -1,0 +1,22 @@
+{
+  "name": "IABD · API de la capa de servicio",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "postCreateCommand": "pip install -r requirements-dev.txt && (grep -qs 'filter=lfs' .gitattributes || grep -ls 'git lfs' .git/hooks/* | xargs -r rm -f)",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "API", "onAutoForward": "openBrowser" }
+  },
+  "secrets": {
+    "MONGODB_URI": {
+      "description": "Cadena de conexión de MongoDB Atlas: la misma que usó en la clase 5 y en la evidencia 2."
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    }
+  }
+}
