@@ -1,20 +1,18 @@
 """
-API de la capa de servicio · SECOP II 2025
-Curso Infraestructura y Arquitectura para Big Data (IABD) · Unidad 3
+API de la capa de servicio · Taxis amarillos de Nueva York, marzo de 2025
+Curso Infraestructura y Arquitectura para Big Data (IABD) · Evidencia 3
+Estudiante: Nicolas Flórez Jiménez
 
-Esta API publica los tres agregados que se cargaron en MongoDB en la clase 5:
+Publica las tres colecciones que se cargaron en MongoDB en la evidencia 2:
 
-    departamentos  ->  _id: nombre del departamento   (con la lista embebida de modalidades)
-    meses          ->  _id: "2025-01", "2025-02", ...
-    entidades      ->  _id: NIT de la entidad          (índice: departamento + valor_total)
+    aeropuertos  ->  _id: "aeropuerto > distrito", por ejemplo "JFK Airport > Manhattan"  (con la lista por_hora)
+    congestion   ->  _id: número de la zona de recogida (PULocationID)                    (índice: distrito + recaudo)
+    velocidad    ->  _id: día de la semana, 1 = lunes ... 7 = domingo                       (con la lista por_hora)
 
-Cada colección es un RECURSO de la API, y cada recurso tiene dos rutas:
-    /recurso            -> la lista (con filtros y paginación)
-    /recurso/{_id}      -> un solo documento, buscado por su llave natural (404 si no existe)
-
-Para adaptarla a su proyecto: copie el bloque de un recurso, cambie el nombre de la
-colección, el modelo (las columnas de su agregado) y los filtros que tengan sentido
-para SUS preguntas.
+Cada colección es un recurso con dos rutas: la lista y un documento buscado por su llave.
+    /aeropuertos     /aeropuertos/{trayecto}
+    /zonas           /zonas/{id_zona}          (lee la colección congestion)
+    /dias            /dias/{dia_semana}        (lee la colección velocidad)
 
 Para correrla:    uvicorn app.main:app --reload
 Documentación:    http://localhost:8000/docs
@@ -23,96 +21,110 @@ Documentación:    http://localhost:8000/docs
 import os
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from pymongo import DESCENDING, MongoClient
 
 # ---------------------------------------------------------------------------
 # 1. Conexión a MongoDB
 # ---------------------------------------------------------------------------
-# La cadena de conexión NUNCA se escribe en el código: llega como variable de entorno.
-#   - En Codespaces: es un secreto (MONGODB_URI) que se configura una vez en GitHub.
-#   - En Docker:     docker run -e MONGODB_URI="..." o docker run --env-file .env
-# Si no existe o llega vacía, se usa un MongoDB local (útil para pruebas).
+# La cadena de conexión no se escribe en el código: llega como variable de entorno.
+#   - En Codespaces: es el secreto MONGODB_URI que se guardó en GitHub.
+#   - En Docker:     docker run -e MONGODB_URI ...
+# Si no llega, se intenta un MongoDB local (sirve para las pruebas).
 MONGODB_URI = os.environ.get("MONGODB_URI") or "mongodb://localhost:27017"
-NOMBRE_BASE = os.environ.get("MONGODB_BASE") or "iabd_secop"   # la misma base de la clase 5
+NOMBRE_BASE = os.environ.get("MONGODB_BASE") or "iabd_ea2_taxi"   # la base de la evidencia 2
 
-# serverSelectionTimeoutMS: si MongoDB no responde en 5 s, se informa el error en vez de esperar 30 s
+# Si MongoDB no responde en 5 segundos, la API avisa del error en vez de quedarse esperando
 cliente = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
 db = cliente[NOMBRE_BASE]
 
 
 # ---------------------------------------------------------------------------
-# 2. La aplicación y su descripción (esto es lo que se ve en /docs)
+# 2. La aplicación y su descripción (es lo que se ve en /docs)
 # ---------------------------------------------------------------------------
 app = FastAPI(
-    title="API de contratación pública · SECOP II 2025",
+    title="API de taxis amarillos de Nueva York · marzo de 2025",
     version="1.0.0",
     description=(
-        "Expone los agregados de la capa de servicio construida con Spark y MongoDB: "
-        "contratación por departamento, por mes y por entidad. "
-        "Fuente: SECOP II (datos.gov.co, conjunto jbjy-vk9h)."
+        "Publica las respuestas a tres preguntas sobre los taxis amarillos de Nueva York en marzo de 2025: "
+        "cuánto cuesta y cuánto dura un viaje desde los aeropuertos JFK y LaGuardia hasta cada distrito, "
+        "en qué zonas de recogida se cobra más el cargo de congestión de Manhattan, "
+        "y a qué velocidad se mueven los taxis según el día de la semana y la hora. "
+        "Fuente: registros de viajes de la Comisión de Taxis y Limusinas de Nueva York (TLC), "
+        "procesados con Spark y guardados en MongoDB Atlas."
     ),
 )
 
-
 # ---------------------------------------------------------------------------
-# 3. Los modelos: la FORMA de cada respuesta (el contrato de la API)
+# 3. Los modelos: la forma de cada respuesta (el contrato de la API)
 # ---------------------------------------------------------------------------
-# Un modelo de Pydantic dice qué campos tiene una respuesta y de qué tipo es cada uno.
-# FastAPI los usa para dos cosas: filtrar lo que se envía y escribir la documentación.
-# Los nombres de los campos son las columnas de su agregado.
+# Cada modelo dice qué campos trae una respuesta y de qué tipo es cada uno.
+# Los nombres son las columnas de los agregados de la evidencia 2.
+# El _id de MongoDB se muestra con su nombre real: trayecto, id_zona o dia_semana.
 
-class Modalidad(BaseModel):
-    modalidad: str
-    contratos: int
-    valor: int = Field(description="Valor total en pesos colombianos")
+# ----- Pregunta 1: viajes desde los aeropuertos -----
 
-
-class DepartamentoResumen(BaseModel):
-    departamento: str = Field(examples=["Antioquia"])
-    contratos: int
-    directos: int = Field(description="Contratos por contratación directa")
-    porcentaje_directa: float = Field(description="Porcentaje de contratos por contratación directa")
-    valor_total: int = Field(description="Valor total en pesos colombianos")
+class HoraAeropuerto(BaseModel):
+    hora: int = Field(description="Hora de recogida, de 0 a 23")
+    viajes: int
+    total_mediano_usd: float = Field(description="Total pagado por el viaje, mediana en dólares")
+    duracion_mediana_min: float = Field(description="Duración del viaje, mediana en minutos")
 
 
-class Departamento(DepartamentoResumen):
-    # El detalle es el resumen MÁS la lista embebida (hereda todos los campos de arriba)
-    modalidades: list[Modalidad] = Field(description="De la modalidad con más contratos a la de menos")
+class TrayectoResumen(BaseModel):
+    trayecto: str = Field(examples=["JFK Airport > Manhattan"], description="Aeropuerto de origen > distrito de destino")
+    aeropuerto: str
+    destino: str = Field(description="Distrito de destino")
+    viajes: int
+    total_mediano_usd: float = Field(description="Total pagado por el viaje, mediana en dólares")
+    duracion_mediana_min: float = Field(description="Duración del viaje, mediana en minutos")
 
 
-class Mes(BaseModel):
-    mes: str = Field(examples=["2025-01"])
-    contratos: int
-    porcentaje_directa: float
-    valor_total: int
+class Trayecto(TrayectoResumen):
+    # El detalle es el resumen MÁS la lista embebida por hora (hereda los campos de arriba)
+    por_hora: list[HoraAeropuerto] = Field(
+        description="Una fila por hora del día; no se publican las horas con menos de 10 viajes"
+    )
 
 
-class Entidad(BaseModel):
-    nit: str = Field(examples=["890980040"])
-    nombre: str
-    departamento: str
-    contratos: int
-    porcentaje_directa: float
-    valor_total: int
-    proveedores: int = Field(description="Proveedores distintos a los que contrató")
+# ----- Pregunta 2: cargo de congestión por zona -----
+
+class Zona(BaseModel):
+    id_zona: int = Field(examples=[161], description="Número de la zona de recogida en la TLC (PULocationID)")
+    zona: str
+    distrito: str
+    viajes: int
+    viajes_con_cargo: int = Field(description="Viajes que pagaron el cargo de congestión")
+    porcentaje_con_cargo: float
+    recaudo_cargo_usd: float = Field(description="Suma del cargo de congestión en el mes, en dólares")
 
 
-# Una página de resultados: los datos y lo necesario para pedir la siguiente
-class PaginaDepartamentos(BaseModel):
-    total: int = Field(description="Cuántos documentos cumplen el filtro, sin contar la paginación")
+class PaginaZonas(BaseModel):
+    total: int = Field(description="Cuántas zonas cumplen el filtro, sin contar la paginación")
     limit: int
     offset: int
-    datos: list[DepartamentoResumen]
+    datos: list[Zona]
 
 
-class PaginaEntidades(BaseModel):
-    total: int
-    limit: int
-    offset: int
-    datos: list[Entidad]
+# ----- Pregunta 3: velocidad por día y hora -----
 
+class HoraDia(BaseModel):
+    hora: int = Field(description="Hora de recogida, de 0 a 23")
+    viajes: int
+    velocidad_mediana_kmh: float = Field(description="Velocidad mediana en km/h")
+
+
+class DiaResumen(BaseModel):
+    dia_semana: int = Field(examples=[5], description="Día de la semana: 1 = lunes ... 7 = domingo")
+    dia: str = Field(examples=["viernes"])
+    viajes: int
+    velocidad_mediana_kmh: float = Field(description="Velocidad mediana en km/h")
+
+
+class Dia(DiaResumen):
+    # El detalle es el resumen MÁS la lista embebida de sus 24 horas
+    por_hora: list[HoraDia] = Field(description="Una fila por hora del día")
 
 # ---------------------------------------------------------------------------
 # 4. Una ayuda: MongoDB llama _id a la llave; la API le da su nombre de verdad
@@ -136,119 +148,118 @@ def salud():
     return {"estado": "ok", "base": NOMBRE_BASE}
 
 
-# ----- Recurso: departamentos ----------------------------------------------
+# ----- Recurso: aeropuertos (pregunta 1) ------------------------------------
 
 @app.get(
-    "/departamentos",
-    response_model=PaginaDepartamentos,
-    tags=["departamentos"],
-    summary="Departamentos ordenados por un indicador",
+    "/aeropuertos",
+    response_model=list[TrayectoResumen],
+    tags=["aeropuertos"],
+    summary="Trayectos desde JFK y LaGuardia, del más barato al más caro",
 )
-def listar_departamentos(
-    # Query(...) declara un parámetro de la URL: /departamentos?orden=contratos&limit=5
-    # Literal limita los valores posibles: si llega otro, FastAPI responde 422 sin que usted escriba nada
-    orden: Literal["porcentaje_directa", "contratos", "valor_total"] = Query(
-        "porcentaje_directa", description="Indicador por el que se ordena, de mayor a menor"
+def listar_aeropuertos(
+    # Literal deja escoger solo estos dos valores; si llega otro, FastAPI responde 422
+    aeropuerto: Literal["JFK Airport", "LaGuardia Airport"] | None = Query(
+        None, description="Solo los viajes que salen de este aeropuerto"
     ),
-    limit: int = Query(10, ge=1, le=100, description="Cuántos departamentos devolver (máximo 100)"),
-    offset: int = Query(0, ge=0, description="Cuántos saltar, para pedir la página siguiente"),
 ):
-    # La proyección {"modalidades": 0} deja la lista embebida por fuera: el resumen no la necesita
-    cursor = (db.departamentos.find({}, {"modalidades": 0})
-              .sort([(orden, DESCENDING), ("_id", DESCENDING)])   # _id desempata: el orden es estable
+    filtro = {"aeropuerto": aeropuerto} if aeropuerto else {}
+    # Son 16 documentos: no hace falta paginar. La lista por_hora se deja por fuera del resumen.
+    # 1 = de menor a mayor; _id desempata para que el orden siempre sea el mismo
+    cursor = db.aeropuertos.find(filtro, {"por_hora": 0}).sort([("total_mediano_usd", 1), ("_id", 1)])
+    return [renombrar_id(d, "trayecto") for d in cursor]
+
+
+@app.get(
+    "/aeropuertos/{trayecto}",
+    response_model=Trayecto,
+    tags=["aeropuertos"],
+    summary="Un trayecto con su costo y duración hora por hora",
+    responses={404: {"description": "No existe ese trayecto"}},
+)
+def obtener_trayecto(
+    trayecto: str = Path(description="Aeropuerto > distrito, por ejemplo: JFK Airport > Manhattan"),
+):
+    # Búsqueda por _id: la más rápida, porque MongoDB siempre tiene índice en el _id
+    documento = db.aeropuertos.find_one({"_id": trayecto})
+    if documento is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No existe el trayecto «{trayecto}». Use el formato: JFK Airport > Manhattan",
+        )
+    return renombrar_id(documento, "trayecto")
+
+
+# ----- Recurso: zonas (pregunta 2, colección congestion) ---------------------
+
+@app.get(
+    "/zonas",
+    response_model=PaginaZonas,
+    tags=["zonas"],
+    summary="Zonas de recogida de mayor a menor recaudo del cargo de congestión",
+)
+def listar_zonas(
+    distrito: str | None = Query(None, description="Solo las zonas de este distrito, por ejemplo Manhattan o Queens"),
+    limit: int = Query(20, ge=1, le=100, description="Cuántas zonas devolver (máximo 100)"),
+    offset: int = Query(0, ge=0, description="Cuántas saltar, para pedir la página siguiente"),
+):
+    filtro = {"distrito": distrito} if distrito else {}
+    # Igualdad en distrito y orden por recaudo: es justo la consulta del índice distrito_recaudo
+    # que se creó y se midió en la evidencia 2 (sección 8.3)
+    cursor = (db.congestion.find(filtro)
+              .sort("recaudo_cargo_usd", DESCENDING)
               .skip(offset).limit(limit))
     return {
-        "total": db.departamentos.count_documents({}),
+        "total": db.congestion.count_documents(filtro),
         "limit": limit,
         "offset": offset,
-        "datos": [renombrar_id(d, "departamento") for d in cursor],
+        "datos": [renombrar_id(d, "id_zona") for d in cursor],
     }
 
 
 @app.get(
-    "/departamentos/{departamento}",
-    response_model=Departamento,
-    tags=["departamentos"],
-    summary="Un departamento con sus modalidades de contratación",
-    responses={404: {"description": "No existe ese departamento"}},
+    "/zonas/{id_zona}",
+    response_model=Zona,
+    tags=["zonas"],
+    summary="Una zona de recogida, por su número de la TLC",
+    responses={404: {"description": "No hay datos de esa zona"}},
 )
-def obtener_departamento(departamento: str):
-    # Búsqueda por _id: la más rápida posible, porque MongoDB siempre indexa el _id
-    documento = db.departamentos.find_one({"_id": departamento})
-    if documento is None:
-        raise HTTPException(status_code=404, detail=f"No existe el departamento «{departamento}»")
-    return renombrar_id(documento, "departamento")
-
-
-# ----- Recurso: meses -------------------------------------------------------
-
-@app.get("/meses", response_model=list[Mes], tags=["meses"], summary="Serie mensual de contratación")
-def listar_meses(
-    # pattern exige el formato año-mes; "2025-1" o "enero" responden 422
-    desde: str | None = Query(None, pattern=r"^\d{4}-\d{2}$", description="Primer mes, formato AAAA-MM"),
-    hasta: str | None = Query(None, pattern=r"^\d{4}-\d{2}$", description="Último mes, formato AAAA-MM"),
+def obtener_zona(
+    id_zona: int = Path(description="Número de la zona en la TLC, por ejemplo 161 (Midtown Center)"),
 ):
-    # Son 12 documentos: no hace falta paginar. El filtro se arma solo con lo que llegó.
-    filtro = {}
-    if desde:
-        filtro.setdefault("_id", {})["$gte"] = desde
-    if hasta:
-        filtro.setdefault("_id", {})["$lte"] = hasta
-    return [renombrar_id(d, "mes") for d in db.meses.find(filtro).sort("_id")]
-
-
-@app.get(
-    "/meses/{mes}",
-    response_model=Mes,
-    tags=["meses"],
-    summary="Un mes",
-    responses={404: {"description": "No hay datos de ese mes"}},
-)
-def obtener_mes(mes: str):
-    documento = db.meses.find_one({"_id": mes})
+    documento = db.congestion.find_one({"_id": id_zona})
     if documento is None:
-        raise HTTPException(status_code=404, detail=f"No hay datos del mes «{mes}»")
-    return renombrar_id(documento, "mes")
+        raise HTTPException(status_code=404, detail=f"No hay datos de la zona {id_zona}")
+    return renombrar_id(documento, "id_zona")
 
 
-# ----- Recurso: entidades ---------------------------------------------------
+# ----- Recurso: dias (pregunta 3, colección velocidad) -----------------------
 
 @app.get(
-    "/entidades",
-    response_model=PaginaEntidades,
-    tags=["entidades"],
-    summary="Entidades de mayor a menor valor contratado",
+    "/dias",
+    response_model=list[DiaResumen],
+    tags=["dias"],
+    summary="Velocidad mediana de los taxis por día de la semana",
 )
-def listar_entidades(
-    departamento: str | None = Query(None, description="Solo las entidades de este departamento"),
-    limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+def listar_dias():
+    # Son 7 documentos, uno por día: no hace falta filtro ni paginación
+    cursor = db.velocidad.find({}, {"por_hora": 0}).sort("_id", 1)
+    return [renombrar_id(d, "dia_semana") for d in cursor]
+
+
+@app.get(
+    "/dias/{dia_semana}",
+    response_model=Dia,
+    tags=["dias"],
+    summary="Un día de la semana con la velocidad hora por hora",
+    responses={404: {"description": "No existe ese día"}},
+)
+def obtener_dia(
+    dia_semana: int = Path(description="Día de la semana: 1 = lunes ... 7 = domingo"),
 ):
-    filtro = {"departamento": departamento} if departamento else {}
-    # Igualdad en departamento y orden por valor_total: es justo la consulta que justificó
-    # el índice ESR "departamento_valor" de la clase 5. Compruébelo con .explain() en Compass.
-    # Aquí no se desempata por _id, como en departamentos: el índice no incluye _id, y desempatar
-    # obligaría a MongoDB a ordenar en memoria en lugar de leer el orden directamente del índice.
-    cursor = (db.entidades.find(filtro)
-              .sort("valor_total", DESCENDING)
-              .skip(offset).limit(limit))
-    return {
-        "total": db.entidades.count_documents(filtro),
-        "limit": limit,
-        "offset": offset,
-        "datos": [renombrar_id(d, "nit") for d in cursor],
-    }
-
-
-@app.get(
-    "/entidades/{nit}",
-    response_model=Entidad,
-    tags=["entidades"],
-    summary="Una entidad, por su NIT",
-    responses={404: {"description": "No existe una entidad con ese NIT"}},
-)
-def obtener_entidad(nit: str):
-    documento = db.entidades.find_one({"_id": nit})
+    documento = db.velocidad.find_one({"_id": dia_semana})
     if documento is None:
-        raise HTTPException(status_code=404, detail=f"No existe una entidad con NIT «{nit}»")
-    return renombrar_id(documento, "nit")
+        raise HTTPException(
+            status_code=404,
+            detail=f"No existe el día {dia_semana}. Use un número de 1 (lunes) a 7 (domingo)",
+        )
+    return renombrar_id(documento, "dia_semana")
